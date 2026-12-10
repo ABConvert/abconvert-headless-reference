@@ -166,6 +166,11 @@ Turn it on only after the CDN rule is in place. Without the rule, a new visitor 
 
    Run plain `npm run cdn` instead to see the check fail the way a CDN without the rule does.
 
+Two rules for the CDN:
+
+- **It must honour the origin's cache headers.** Do not use `cdnMarker` with a mode that caches every response whatever its headers say, such as Cloud CDN's `FORCE_CACHE_ALL`. It would store a `private` page that sets one visitor's cookies and serve it to everyone. Use `USE_ORIGIN_HEADERS`.
+- **Keep `s-maxage` short on pages that show prices.** This store uses 60 seconds. A copy the CDN stored before a test started, ended or changed is served until it expires. For that long, after the first minute, a new visitor can see the original price on the page and the test price in the cart. If you cache for longer, purge those paths when you start a test.
+
 What to expect:
 
 - **A preview link or a forced test group is never answered from the cache.** The visitor's marker moves to a value the server always answers `private`, until their session ends.
