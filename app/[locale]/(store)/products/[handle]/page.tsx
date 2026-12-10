@@ -1,8 +1,8 @@
-// A product page no test changes: one cached copy for everyone, as without
-// ABConvert. Your own country handling applies here; the SDK keys only the
-// pages a test changes by country.
+// A product page: one cached copy for everyone. When a price test includes
+// the product, the copy holds every test group's price.
 import { notFound } from 'next/navigation';
 import { getProduct } from '@/lib/shopify';
+import { pageABConvert } from '@/lib/page-client';
 import { ProductView, productMetadata } from '@/components/ProductView';
 
 export const revalidate = 60;
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Params) {
 }
 
 export default async function ProductPage({ params }: Params) {
-  const product = await getProduct((await params).handle, 'US');
+  const [product, abconvert] = await Promise.all([getProduct((await params).handle, 'US'), pageABConvert()]);
   if (!product) notFound();
-  return <ProductView product={product} country="US" abconvert={null} />;
+  return <ProductView product={product} country="US" abconvert={abconvert} />;
 }

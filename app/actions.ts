@@ -1,6 +1,6 @@
 'use server';
-// The cart actions. Each builds the ABConvert client from the request (no
-// page key): the cart needs the visitor, which the middleware passed on.
+// The cart actions. Each builds the ABConvert client from the request, not
+// the pages' client: the cart needs the visitor, which the middleware passed on.
 // https://docs.abconvert.io/headless-sdk/nextjs#step-3-write-the-cart-attributes
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';

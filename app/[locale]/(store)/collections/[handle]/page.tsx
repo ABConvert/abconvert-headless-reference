@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { CollectionPage } from '@/components/pages';
+import { pageABConvert } from '@/lib/page-client';
 
 export const revalidate = 60;
 export const generateStaticParams = () => [];
@@ -11,6 +12,6 @@ export async function generateMetadata({ params }: Params) {
 }
 
 export default async function Collection({ params }: Params) {
-  const page = await CollectionPage({ handle: (await params).handle, abconvert: null, country: 'US' });
+  const page = await CollectionPage({ handle: (await params).handle, abconvert: await pageABConvert(), country: 'US' });
   return page ?? notFound();
 }

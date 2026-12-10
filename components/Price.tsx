@@ -1,24 +1,29 @@
-// A price as the store shows it: the visitor's test price when a price test
-// includes the product variant, else the Storefront API price. When a test
-// price is on screen, the exposure records that the visitor saw it.
+// A price as the store shows it. When a price test includes the product
+// variant, <TestPrice> renders every test group's price and the script in the
+// <head> shows the visitor's own. The SDK records the exposure itself.
 // https://docs.abconvert.io/headless-sdk/prices#show-a-test-price
-import type { ABConvert } from '@abconvert/headless';
-import { testPrice, type Priced } from '@/lib/price';
-import { Exposure } from './Exposure';
+import type { PageABConvert } from '@abconvert/headless';
+import { TestPrice } from '@abconvert/headless/react';
+import type { Country } from '@/lib/abconvert';
+import type { Priced } from '@/lib/price';
 
-const format = (amount: number, currency: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
-
-export function Price({ product, abconvert }: { product: Priced; abconvert: ABConvert | null }) {
-  const tested = abconvert ? testPrice(abconvert, product) : null;
-  const amount = tested ? tested.amount : product.price.amount;
-  const currency = tested ? tested.currency : product.price.currency;
-  const compareAt = tested ? tested.compareAtAmount : product.compareAtPrice?.amount ?? null;
-  const show = (value: number) => (abconvert ? abconvert.formatPrice(value, currency) : format(value, currency));
+export function Price({ product, abconvert, country }: { product: Priced; abconvert: PageABConvert; country: Country }) {
   return (
     <span className="price">
-      {show(amount)}
-      {compareAt !== null && compareAt > amount ? <s className="compare">{show(compareAt)}</s> : null}
-      {tested ? <Exposure experimentId={tested.experimentId} /> : null}
+      <TestPrice
+        client={abconvert}
+        variantId={product.variantId}
+        productType={product.productType}
+        country={country}
+        price={{ amount: product.price.amount, compareAtAmount: product.compareAtPrice?.amount ?? null, currency: product.price.currency }}
+      >
+        {(price) => (
+          <>
+            {abconvert.formatPrice(price.amount, price.currency)}
+            {price.compareAtAmount !== null && price.compareAtAmount > price.amount ? <s className="compare">{abconvert.formatPrice(price.compareAtAmount, price.currency)}</s> : null}
+          </>
+        )}
+      </TestPrice>
     </span>
   );
 }

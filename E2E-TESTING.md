@@ -39,7 +39,7 @@ npm run start
 npm run cdn
 ```
 
-Browse `http://localhost:8080`. Use the production build: development mode does not exercise production caching. Keep the default path-keyed CDN mode for the first test. Don't enable cookie-keyed mode until you have applied both cookie and query cache-key settings from the README.
+Browse `http://localhost:8080`. Use the production build: development mode does not exercise production caching.
 
 When changing the configured shop, use a fresh browser profile or clear the local storefront's site data. The same localhost origin can otherwise retain assignments, preview sessions, and a cart from another shop. A changed environment file requires a rebuild and a restart. Never commit environment files, checkout URLs containing cart secrets, or raw visitor data.
 
@@ -48,7 +48,7 @@ When changing the configured shop, use a fresh browser profile or clear the loca
 1. Choose a stocked, single-variant product. Record its handle and original price.
 2. Create a price test with a 50/50 split, a clear Variant A price difference, and a priced market matching the country selected in the reference store. Leave it in Preview.
 3. With `http://localhost:8080` saved as the storefront URL, the test's **Preview Test** card lists a link for each test group. Copy **Variant A**'s link and change its path to `/products/YOUR_HANDLE`, keeping its query parameters. Without a saved storefront URL, copy the single preview link, replace its origin with `http://localhost:8080`, and add `abconvert_force=TEST_ID:1` (with `&` if the URL already has a query). Control is index `0`, Variant A is `1`.
-4. Verify Variant A on the product, a collection containing it, search, the cart drawer, and the cart page. Check compare-at prices if configured.
+4. Verify Variant A on the product, a collection containing it, search, the cart drawer, and the cart page. Check compare-at prices if configured. The preview link passes once through `/api/abconvert/preview`, which turns on Next.js Draft Mode for your browser, so these pages render per request until your session ends.
 5. Check the line price through all four entry points: drawer Checkout, cart-page Checkout, Buy Now, and Buy with Shop Pay. Record whether Shop Pay actually opens or Shopify falls back to standard checkout. A correct cart-permalink price alone does not prove native Shop Pay.
 6. Open **Control**'s link and repeat. Open a cart created under Variant A and confirm it reconciles to Control. Also test quantity changes and drawer recommendations.
 7. Repeat steps 2 to 5 with a price test by product type, for example 10% off one product type. Check a product of that type and one of another type on the same collection page: only the first changes.
@@ -83,9 +83,9 @@ REDIRECT_DESTINATION='/products/the-collection-snowboard-hydrogen?landing=redire
 npm run check:redirect
 ```
 
-This checks an **active**, exact-path, every-visit test with preserved query parameters behind the default path-keyed CDN. It verifies routing for Control and the variant, private responses, campaign parameters, repeat assignment, destination rendering, crawler exclusion, and loop protection. It doesn't prove browser events or purchase attribution. Don't run it against a first-visit-only test or cookie-keyed CDN configuration.
+This checks an **active**, exact-path, every-visit test with preserved query parameters behind a path-keyed CDN. It verifies routing for Control and the variant, private responses, campaign parameters, repeat assignment, destination rendering, crawler exclusion, and loop protection. It doesn't prove browser events or purchase attribution. Don't run it against a first-visit-only test.
 
-A test you just launched or edited can take up to about two minutes to reach the SDK and pages the CDN already stored; see the README's cache discussion. Record an initial failure and its timing before rerunning. Do not silently retry until a check passes.
+A test you just launched or edited can take about two minutes to reach the SDK and the cached pages; see the README's [After you launch, edit or end a test](./README.md#after-you-launch-edit-or-end-a-test). Record an initial failure and its timing before rerunning. Do not silently retry until a check passes.
 
 ## 5. Verify a natural visitor and an order
 
@@ -110,6 +110,11 @@ npm run check
 ```
 
 The output reports passed and failed checks and skipped groups. Missing inputs mean incomplete coverage. HTTP checks don't cover checkout or analytics.
+
+To check by hand that every visitor gets the one cached copy, launch the price test, then load the tested page as two visitors in different test groups (two private windows, or two `curl` requests with different cookies):
+
+- Both get the same HTML. It holds a `data-abt` block for each test group's price, and each browser shows only its own.
+- Both responses carry `cache-control: private` and, straight from Next.js, `x-nextjs-cache: HIT`.
 
 For a support report, include SDK version (`npm ls @abconvert/headless`), reference commit, Node version, test ID and status, selected market, paths, expected and actual price or redirect, cache headers, timestamps, and sanitized screenshots. Keep credentials, preview keys, cart secrets, and customer data private.
 

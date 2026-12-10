@@ -19,12 +19,11 @@
 // HIT` or `MISS`. GET /__cdn/stats lists the stored paths, GET /__cdn/purge
 // empties the cache.
 //
-// CDN_KEY_COOKIES=abconvert-key adds that cookie's value to the cache key, as
+// CDN_KEY_COOKIES=name adds that cookie's value to the cache key, as
 // `--cache-key-include-named-cookie` does on Cloud CDN, and
 // CDN_KEY_QUERY=abconvert_force,abconvert_preview_key,abconvert_experiment_id
 // adds those query parameters to a key that otherwise leaves the query
-// string out, as a setup that keys on a list of parameters must. Use both with
-// ABCONVERT_CDN_KEYED_BY_COOKIE=1 in the store to try the cookie-keyed mode.
+// string out, as a setup that keys on a list of parameters must.
 //
 // CDN_COUNTRY=US adds `x-country: US` to every request it forwards, as a Google
 // Cloud load balancer's custom request header `x-country:{client_region}`
@@ -33,7 +32,8 @@
 //
 // ORIGIN_REWRITE=force shows what goes wrong when a layer in front of Next.js
 // sets `public, s-maxage=60` on every product and collection page, `private`
-// included: the CDN then serves one visitor's test price to everyone.
+// included: the CDN can then store a page rendered for a preview link and
+// serve it to everyone.
 import http from 'node:http';
 
 const PORT = Number(process.env.CDN_PORT || 8080);
@@ -43,8 +43,8 @@ const COUNTRY = (process.env.CDN_COUNTRY || '').toUpperCase();
 const KEY_COOKIES = (process.env.CDN_KEY_COOKIES || '').split(',').map((name) => name.trim()).filter(Boolean);
 // Query parameters that are part of the key, like Cloud CDN's query string
 // whitelist. ABConvert's preview and force links live in the query string, so
-// a key without them answers such a link from the copy stored for the
-// visitor's current test groups, and the link does nothing for up to s-maxage.
+// a key without them answers such a link from the stored page, and the link
+// does nothing for up to s-maxage.
 const KEY_QUERY = (process.env.CDN_KEY_QUERY || '').split(',').map((name) => name.trim()).filter(Boolean);
 const cache = new Map();
 const stats = { hits: 0, misses: 0 };

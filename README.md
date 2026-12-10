@@ -81,11 +81,11 @@ npm run cdn
 ### 4. Create a test and check it
 
 1. In ABConvert, create a price test on one of your products and leave it in **Preview**.
-2. In the test's **Preview Test** card, open **Variant A**'s link. With `http://localhost:8080` saved as your storefront URL, it opens on this store with Variant A forced for the rest of your visit. Go to the product page: it shows Variant A's price, and the panel shows the page key and the forced test group.
+2. In the test's **Preview Test** card, open **Variant A**'s link. With `http://localhost:8080` saved as your storefront URL, it opens on this store with Variant A forced for the rest of your visit. Go to the product page: it shows Variant A's price, and the panel shows the forced test group.
 3. Open a collection with that product, the cart drawer and the cart page. All show the same price.
 4. Go to checkout four ways: **Checkout** in the cart drawer, **Checkout** on the cart page, **Buy Now**, and **Buy with Shop Pay**. Each checkout line shows Variant A's price.
 5. Open **Control**'s link. Every page and checkout show Control's price.
-6. Launch the test. Wait up to two minutes, open a private window without the preview link, and browse as a new visitor. The browser sends the assignment, the exposure, page views and add to cart to ABConvert; a completed order shows in the test's results.
+6. Launch the test. Wait about two minutes (see [After you launch, edit or end a test](#after-you-launch-edit-or-end-a-test)), open a private window without the preview link, and browse as a new visitor. The browser sends the assignment, the exposure, page views and add to cart to ABConvert; a completed order shows in the test's results.
 
 The full walk-through is in [Preview and check your integration](https://docs.abconvert.io/headless-sdk/preview).
 
@@ -93,18 +93,21 @@ The full walk-through is in [Preview and check your integration](https://docs.ab
 
 ```
 Browser ─▶ Google Cloud CDN ─▶ Next.js middleware ─▶ page route ─▶ Next.js cache
-           (key: the path)     planMiddleware()       /en/products/x            one copy
-                               decides test groups    or                        per path
-                               sets cookies once      /en/abconvert/<key>/products/x
-                               marks tested pages     (rendered from the key,
-                               private                 nothing about the visitor)
+           (key: the path)     planMiddleware()       /en/products/x   one copy per page,
+                               decides test groups                     with every test
+                               sets cookies once                       group's price
+                               marks priced pages
+                               private
 ```
 
-1. **The middleware decides.** `planMiddleware` reads or creates the visitor, places them in each test, writes the SDK's cookies only when they change, and redirects for a URL redirect test.
-2. **A tested page is rewritten to a page key.** When a test changes the page for this visitor, the request goes to `app/[locale]/abconvert/[pageKey]/...`. The page key names the test groups and nothing about the visitor, so Next.js caches one copy per test group combination, and everyone in those test groups shares it. Pages no test changes are not rewritten and are cached once, as without ABConvert.
-3. **A path-keyed CDN never stores a tested page.** The middleware sets `cache-control: private` on every page a test can change, for every visitor. The CDN passes those pages to Next.js, which still answers from its own cache. Untested pages keep `public, s-maxage=60` and are served by the CDN, except a response that sets cookies, such as a first visit, and a page served before the SDK loaded your tests: both are `private`.
-4. **The browser tracks.** The provider in each layout reads the visitor from the cookies and sends assignments, exposures and events.
-5. **The cart carries the test groups to checkout.** The cart actions write ABConvert's cart and line attributes. ABConvert's Shopify Functions read them in checkout and charge the test price; the web pixel and the order carry the same visitor.
+1. **The middleware decides.** `planMiddleware` reads or creates the visitor, places them in each test, writes the SDK's cookies only when they change, and redirects for a URL redirect test. It does not rewrite the request: the only rewrite is the store's own locale segment.
+2. **Next.js caches one copy of each page, for everyone.** The pages get their client from `createPageABConvert` (`lib/page-client.ts`), which reads nothing about the visitor. For a product variant in a price test, `<TestPrice>` renders every test group's price, then the original price. A product variant in no test renders the plain price.
+3. **A script shows the visitor their price.** `<TestPriceScript />` in the root layout's `<head>` reads the visitor's test groups from the `abconvert-state` cookie and shows their price before the page paints, and again after a client-side navigation. A visitor in no test, or with JavaScript off, sees the original price.
+4. **A path-keyed CDN never stores a priced page while a price test runs.** The middleware sets `cache-control: private` on every product, collection, search and home page, for every visitor. The CDN passes those pages to Next.js, which answers from its cache. With no price test, product and collection pages keep `public, s-maxage=60` and the CDN serves them, except a response that sets cookies, such as a first visit, and a page served before the SDK loaded your tests: both are `private`.
+5. **The browser tracks.** The provider in the layout sends assignments and events, and the exposure for each test whose price is on the page. The store's `<Exposure>` component remains only on the cart page and in the cart drawer, where prices do not go through `<TestPrice>`.
+6. **The cart carries the test groups to checkout.** The cart actions write ABConvert's cart and line attributes. ABConvert's Shopify Functions read them in checkout and charge the test price; the web pixel and the order carry the same visitor.
+
+Every test group's price is in the page's HTML, so anyone who reads the page source can see all of them.
 
 ## Where ABConvert plugs in
 
@@ -112,49 +115,25 @@ Browser ─▶ Google Cloud CDN ─▶ Next.js middleware ─▶ page route ─�
 |---|---|---|
 | `lib/abconvert.ts` | The SDK options, shared by everything below | [Next.js, step 2](https://docs.abconvert.io/headless-sdk/nextjs#step-1-install-the-package-and-add-the-middleware) |
 | `middleware.ts` | `planMiddleware`, merged with the store's own locale rewrite | [Next.js, step 2](https://docs.abconvert.io/headless-sdk/nextjs#step-1-install-the-package-and-add-the-middleware) |
-| `app/[locale]/abconvert/[pageKey]/` | The page key routes: the same pages, rendered from the key | [Next.js, step 3](https://docs.abconvert.io/headless-sdk/nextjs#step-2-add-the-tested-routes) |
-| `app/[locale]/*/layout.tsx` | `ABConvertProvider` with the page's state | [Next.js, step 3](https://docs.abconvert.io/headless-sdk/nextjs#step-2-add-the-tested-routes) |
+| `lib/page-client.ts` | `createPageABConvert`: the client for the cached pages, with no visitor | [Next.js](https://docs.abconvert.io/headless-sdk/nextjs) |
+| `app/layout.tsx` | `<TestPriceScript />` in the `<head>` | [Prices](https://docs.abconvert.io/headless-sdk/prices) |
+| `app/[locale]/(store)/layout.tsx` | `ABConvertProvider` with the page's state | [Next.js](https://docs.abconvert.io/headless-sdk/nextjs) |
+| `app/api/abconvert/preview/route.ts` | `previewRoute()`: turns on Next.js Draft Mode for a preview link | [Preview](https://docs.abconvert.io/headless-sdk/preview) |
 | `components/ProductView.tsx` | Canonical URLs built from the route params | [Next.js, step 4](https://docs.abconvert.io/headless-sdk/nextjs#common-mistakes) |
-| `lib/price.ts`, `components/Price.tsx` | The test price, else the Storefront API price, and the exposure. Every read passes the product type and prices, for a test by product type | [Prices](https://docs.abconvert.io/headless-sdk/prices) |
+| `components/Price.tsx` | `<TestPrice>`: every test group's price on a cached page. It passes the product type and prices, for a test by product type | [Prices](https://docs.abconvert.io/headless-sdk/prices) |
+| `lib/price.ts` | The visitor's test price for the cart page and the drawer, read per request | [Prices](https://docs.abconvert.io/headless-sdk/prices) |
 | `lib/cart.ts`, `app/actions.ts` | Cart and line attributes on every cart change, checked again before checkout | [Cart](https://docs.abconvert.io/headless-sdk/cart) |
 | `lib/drawer.ts`, `components/CartDrawer.tsx` | The cart drawer, priced on the server | [Cart](https://docs.abconvert.io/headless-sdk/cart) |
 | `components/Tracking.tsx`, `ProductViewed.tsx`, `AddToCart.tsx` | Page views, product views and add to cart | [Tracking](https://docs.abconvert.io/headless-sdk/tracking) |
 | `components/ShopPayLink.tsx` | A cart permalink with the visitor's test groups | [Cart](https://docs.abconvert.io/headless-sdk/cart) |
-| `components/DebugPanel.tsx` | The panel: visitor, page key, test groups, forcing | [Preview](https://docs.abconvert.io/headless-sdk/preview) |
+| `components/DebugPanel.tsx` | The panel: visitor, test groups, forcing | [Preview](https://docs.abconvert.io/headless-sdk/preview) |
 
 ## Caching rules to keep
 
-- **Keep `private` on every response that has it.** The middleware's `Cache-Control` wins over a `headers()` rule in `next.config.mjs`, as in this store. A proxy or load balancer that rewrites `Cache-Control` in front of Next.js must leave `private` alone. If it sets `public` on every product page, the CDN serves one visitor's test price to everyone. Try it: `ORIGIN_REWRITE=force npm run cdn`.
+- **Keep `private` on every response that has it.** The middleware's `Cache-Control` wins over a `headers()` rule in `next.config.mjs`, as in this store. A proxy or load balancer that rewrites `Cache-Control` in front of Next.js must leave `private` alone. If it sets `public` on every product page, the CDN can store a page rendered for a preview link and serve it to everyone. Try it: `ORIGIN_REWRITE=force npm run cdn`.
 - **Cloud CDN does not cache a response whose `Vary` names headers outside its allowed list**, such as the `RSC` that Next.js adds. A storefront whose product pages answer `Vary: Accept-Encoding` already rewrites it. Keep doing so for pages without `private`.
 - **Client-side navigations bypass the CDN.** Next.js fetches them with an `RSC` header, and Next.js answers them from its own cache.
-- **Optional: cache tested pages at the CDN too.** By default a tested page goes past the CDN, and Next.js serves it from its own cache. That mode needs no CDN setting, and it is the mode to launch with. Once your tests run as expected, two settings let the CDN store tested pages too, one copy per combination of test groups. The order matters, and the cookie and the query parameters go in as one change:
-
-  1. Add the `abconvert-key` cookie and ABConvert's three query parameters to the CDN's cache key. On Google Cloud CDN:
-
-     ```bash
-     gcloud compute backend-services update YOUR_BACKEND_SERVICE --global \
-       --cache-key-include-named-cookie=abconvert-key
-     ```
-
-     Cloud CDN keys on the full query string by default, which covers the three parameters: `abconvert_force`, `abconvert_preview_key`, and `abconvert_experiment_id`. If your backend service leaves the query string out of its key, or keys only on a list of parameters, add these three. Do not narrow the key to only these three: your search and filter pages would then share one copy.
-
-     The query parameters matter as much as the cookie. A preview link and a forced test group live in the query string; a key without them answers such a link from the copy stored for the visitor's current test groups, so the link does nothing for up to 60 seconds.
-
-  2. Then set `ABCONVERT_CDN_KEYED_BY_COOKIE=1` and rebuild. It turns on the SDK's `cdnKeyedByCookie` in `lib/abconvert.ts`.
-
-  To turn it off, go in reverse: unset `ABCONVERT_CDN_KEYED_BY_COOKIE` first, then remove the cookie from the cache key. Never run the store with the setting on while the CDN keys on the path alone: the CDN would store one test group's page and serve it, with its prices, to every visitor.
-
-  The cookie holds the visitor's test groups and no visitor or session ID. A first visit sets cookies, so it is never cached; from the second request on, the CDN can answer. The cache key applies to every page behind the backend service, so route product, collection and search paths through their own backend service to keep other pages stored once.
-
-  Try it locally:
-
-  ```bash
-  ABCONVERT_CDN_KEYED_BY_COOKIE=1 npm run build && ABCONVERT_CDN_KEYED_BY_COOKIE=1 npm run start
-  CDN_KEY_COOKIES=abconvert-key CDN_KEY_QUERY=abconvert_force,abconvert_preview_key,abconvert_experiment_id npm run cdn
-  ABCONVERT_CDN_KEYED_BY_COOKIE=1 BASE=http://localhost:8080 TESTED=/products/your-tested-product npm run check
-  ```
-
-  See Google's [cache key settings](https://docs.cloud.google.com/cdn/docs/using-cache-keys) and [caching rules](https://docs.cloud.google.com/cdn/docs/caching).
+- **A preview renders per request.** A preview link passes once through `app/api/abconvert/preview/route.ts`, which turns on Next.js Draft Mode for that browser. Cached pages then render per request with the test in Preview, until the visitor's session ends. Everyone else keeps the cached copy.
 
 ## Country targeting
 
@@ -169,19 +148,21 @@ The flag replaces the backend service's custom request headers, so list any you 
 
 ## After you launch, edit or end a test
 
-For up to about two minutes, a page can still show the old price: up to 60 seconds for the SDK's copy of your tests on each server, plus up to 60 seconds at the CDN for a page it stored before the change. Next.js adds no delay, because a change gives tested pages a new page key. The cart and the drawer show Shopify's cart cost, which is what checkout charges, so the shopper sees the right price before paying.
+After a test starts, ends, or its prices change, a cached page shows the old price until two copies refresh: the SDK's copy of your tests on each server (up to 60 seconds), then the page itself (`revalidate = 60` in this store, and the first request after that still gets the old copy while Next.js renders the new one). Allow about two minutes. Checkout always charges by the current test, and the cart and the drawer show Shopify's cart cost, so the shopper sees the right price before paying.
 
-To shorten it: launch and end tests when traffic is low, and clear the CDN's cache for product, collection and search pages right after the change:
+If that window matters, refresh the page when a test changes. `revalidatePath('/en/products/<handle>')` refreshes the only copy, and `app/api/revalidate/route.ts` does it for a product page:
 
 ```bash
-gcloud compute url-maps invalidate-cdn-cache YOUR_URL_MAP --path "/products/*"
+curl -X POST http://localhost:3000/api/revalidate \
+  -H "x-revalidate-secret: $REVALIDATE_SECRET" \
+  -H "content-type: application/json" -d '{"handle":"your-tested-product"}'
 ```
 
 ## Cart drawer
 
 The drawer opens from the header and after Add to Cart, on any page. Three rules keep it consistent with checkout, and they apply to any drawer, mini cart or slide-out cart you build:
 
-- **Price it on the server.** Most pages are cached, and the browser only holds the test prices for its own page key, or none on a page no test changes. A drawer priced in the browser shows the original price for every other product, while checkout charges the test price. Here the drawer's contents come from a server action (`lib/drawer.ts`). Lines and the subtotal use Shopify's cart cost: once the cart carries ABConvert's attributes, Shopify applies the test price to it, so it is exactly what checkout charges. Recommendations, which are not in the cart yet, are priced by the ABConvert client built from the request.
+- **Price it on the server.** Most pages are cached, and a cached page holds test prices only for the products on it. A drawer priced in the browser has no test price for any other product, while checkout charges the test price. Here the drawer's contents come from a server action (`lib/drawer.ts`). Lines and the subtotal use Shopify's cart cost: once the cart carries ABConvert's attributes, Shopify applies the test price to it, so it is exactly what checkout charges. Recommendations, which are not in the cart yet, are priced by the ABConvert client built from the request.
 - **Check the cart attributes when the shopper checks out.** The drawer's Checkout button calls `startCheckout`, which writes the attributes again if they no longer match the visitor's tests, then sends the shopper to checkout. Without it, a cart made before a test launched shows the test price in the drawer and checks out at the original price.
 - **Treat every add as an add to cart.** The drawer's recommendation buttons write the line attributes on the server and call `track('product_added_to_cart')`, as the product page does.
 
@@ -193,7 +174,7 @@ The drawer opens from the header and after Add to Cart, on any page. Three rules
 
 ## Check your own store
 
-`scripts/check.mjs` checks the routing and caching rules with plain HTTP requests. Point it at a product page a running price test covers, and one no test covers:
+`scripts/check.mjs` checks the routing and caching rules with plain HTTP requests: `private` on a tested page, the same HTML for two new visitors, and a price block for each test group. Point it at a product page a running price test includes, and one no price test includes:
 
 ```bash
 BASE=http://localhost:8080 TESTED=/products/your-tested-product UNTESTED=/products/another-product npm run check
@@ -202,6 +183,16 @@ BASE=http://localhost:8080 TESTED=/products/your-tested-product UNTESTED=/produc
 ## The SDK package
 
 The store installs [`@abconvert/headless`](https://www.npmjs.com/package/@abconvert/headless) from npm. Its five entries are `@abconvert/headless`, `/react`, `/next`, `/hydrogen` and `/hydrogen/analytics-provider`; this store uses the first three.
+
+## Upgrading from 0.1.x
+
+1. Delete the `app/[locale]/abconvert/[pageKey]/` routes, and the SDK's rewrite from your middleware. Keep your own locale rewrite.
+2. Remove the `onlyOwnProductPrices` and `cdnKeyedByCookie` options and the `ABCONVERT_CDN_KEYED_BY_COOKIE` variable.
+3. Remove the `abconvert-key` cookie from your CDN's cache key.
+4. Build the pages' client with `createPageABConvert`, and render prices with `<TestPrice>`.
+5. Add `<TestPriceScript />` to the root layout's `<head>`.
+6. Add `app/api/abconvert/preview/route.ts` with `export const GET = previewRoute()`.
+7. If you revalidate on demand, drop the call for the `[pageKey]` route.
 
 ## Next.js versions
 
@@ -213,18 +204,20 @@ The SDK supports the App Router on Next.js 14.2.10 and later 14.2 releases, 15.1
 middleware.ts                       locale rewrite + ABConvert plan
 next.config.mjs                     Cache-Control rule for product and collection pages
 lib/abconvert.ts                    SDK options, country
+lib/page-client.ts                  the client for the cached pages
 lib/shopify.ts                      Storefront API: catalog and cart
 lib/request.ts                      the shopper's country and IP
 lib/cart.ts                         the visitor's cart and its attribute check
 lib/drawer.ts                       the cart drawer's contents, priced on the server
-lib/price.ts                        the visitor's test price for a product variant
+lib/price.ts                        the visitor's test price, for the cart and the drawer
 app/actions.ts                      Add to Cart, Buy Now, country
-app/[locale]/(store)/               pages no test changes for this visitor
-app/[locale]/abconvert/[pageKey]/   the same pages, rendered from a page key
+app/layout.tsx                      <TestPriceScript /> in the <head>
+app/[locale]/(store)/               the pages: one cached copy each, for every visitor
+app/api/abconvert/preview/route.ts  the preview route (Draft Mode)
 components/                         price, tracking, cart buttons, cart drawer, debug panel
 scripts/cdn.mjs                     Google Cloud CDN stand-in
 scripts/check.mjs                   routing and caching checks
-app/api/revalidate/route.ts         on-demand revalidation of a product page, both routes
+app/api/revalidate/route.ts         on-demand revalidation of a product page
 ```
 
 This store sells one product variant per product and has no customer accounts. To target customers, pass `customer` to the SDK from your customer session: see [Targeting](https://docs.abconvert.io/headless-sdk/targeting#customer).
