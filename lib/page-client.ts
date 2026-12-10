@@ -3,5 +3,9 @@
 import 'server-only';
 import { createPageABConvert } from '@abconvert/headless/next';
 import { abconvertOptions } from './abconvert';
+import { readConfigVersion } from './config-version';
 
-export const pageABConvert = () => createPageABConvert(abconvertOptions);
+export const pageABConvert = async () => {
+  const configVersion = await readConfigVersion('page');
+  return createPageABConvert({ ...abconvertOptions, ...(configVersion ? { configVersion } : {}) });
+};

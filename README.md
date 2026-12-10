@@ -191,9 +191,25 @@ The flag replaces the backend service's custom request headers, so list any you 
 
 ## After you launch, edit or end a test
 
-After a test starts, ends, or its prices change, a cached page shows the old price until two copies refresh: the SDK's copy of your tests on each server (up to 60 seconds), then the page itself (`revalidate = 60` in this store, and the first request after that still gets the old copy while Next.js renders the new one). Allow about two minutes. Checkout always charges by the current test, and the cart and the drawer show Shopify's cart cost, so the shopper sees the right price before paying.
+Without a webhook, a cached page shows the old price until two copies refresh: the SDK's copy of your tests on each server (up to 60 seconds), then the page itself (`revalidate = 60` in this store, and the first request after that still gets the old copy while Next.js renders the new one). Allow about two minutes. Checkout always charges by the current test, and the cart and the drawer show Shopify's cart cost, so the shopper sees the right price before paying.
 
-If that window matters, refresh the page when a test changes. `revalidatePath('/en/products/<handle>')` refreshes the only copy, and `app/api/revalidate/route.ts` does it for a product page:
+With the webhook, the change reaches every visitor within seconds:
+
+1. ABConvert posts to `app/api/abconvert/webhook/route.ts` when a test starts, is edited, is paused or ends.
+2. The route checks the signature with `verifyWebhook`, sets a new config version in a Redis every server reads (`lib/config-version.ts`), revalidates the pages that read it, and purges the CDN.
+3. The middleware and the pages pass that version to the SDK as `configVersion`. A new version makes the SDK load the current tests before it answers, even inside its 60 seconds.
+
+To set it up:
+
+1. In ABConvert, open **Integrations**, **Storefront Webhooks**, and save `https://<your store>/api/abconvert/webhook`. Copy the signing secret into `ABCONVERT_WEBHOOK_SECRET`.
+2. Set `ABCONVERT_VERSION_URL` (and `ABCONVERT_VERSION_TOKEN`) to a Redis REST endpoint every server reaches, such as Upstash. The middleware runs on the edge runtime, so it reads the version over HTTP.
+3. Set `CDN_PURGE_URL` to your own purge integration. It must clear every copy of the priced paths: each marker and the copy without one.
+
+Locally, `npm run version-store` is a stand-in for the Redis, and the stand-in CDN purges on `CDN_PURGE_URL=http://127.0.0.1:8080/__cdn/purge`.
+
+A page cached for everyone reads the version with a fetch tagged `abconvert-config:<key>`, so it keeps a static copy until the webhook revalidates that tag. A `cache: 'no-store'` read inside `unstable_cache` does not work for those pages on Next.js 14: the render fails with "Dynamic server usage" and the page keeps the SDK's 60-second copy.
+
+`app/api/revalidate/route.ts` stays for other changes, such as a product edit in Shopify:
 
 ```bash
 curl -X POST http://localhost:3000/api/revalidate \
@@ -248,6 +264,7 @@ middleware.ts                       locale rewrite + ABConvert plan
 next.config.mjs                     Cache-Control rule for product and collection pages
 lib/abconvert.ts                    SDK options, country
 lib/page-client.ts                  the client for the cached pages
+lib/config-version.ts               the shared config version the webhook sets
 lib/shopify.ts                      Storefront API: catalog and cart
 lib/request.ts                      the shopper's country and IP
 lib/cart.ts                         the visitor's cart and its attribute check
@@ -257,9 +274,11 @@ app/actions.ts                      Add to Cart, Buy Now, country
 app/layout.tsx                      <TestPriceScript /> in the <head>
 app/[locale]/(store)/               the pages: one cached copy each, for every visitor
 app/api/abconvert/preview/route.ts  the preview route (Draft Mode)
+app/api/abconvert/webhook/route.ts  ABConvert's webhook: new config version, revalidate, purge
 components/                         price, tracking, cart buttons, cart drawer, debug panel
 scripts/cdn.mjs                     Google Cloud CDN stand-in
 scripts/check.mjs                   routing and caching checks
+scripts/version-store.mjs           stand-in for the shared Redis that holds the config version
 app/api/revalidate/route.ts         on-demand revalidation of a product page
 ```
 

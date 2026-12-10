@@ -10,6 +10,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { createABConvert, type ServerABConvert } from '@abconvert/headless/next';
 import { abconvertOptions, type Country } from './abconvert';
+import { readConfigVersion } from './config-version';
 import { buyerIp, CART_COOKIE, requestCountry } from './request';
 import { STORE_ATTRIBUTES, addLines, createCart, getCart, sameAttributes, updateAttributes, type Attribute, type Cart } from './shopify';
 
@@ -22,7 +23,8 @@ export interface CartContext {
 
 export async function cartContext(): Promise<CartContext> {
   const country = await requestCountry();
-  const abconvert = await createABConvert({ ...abconvertOptions, country });
+  const configVersion = await readConfigVersion();
+  const abconvert = await createABConvert({ ...abconvertOptions, country, ...(configVersion ? { configVersion } : {}) });
   return { country, call: { country, buyerIp: await buyerIp() }, abconvert };
 }
 

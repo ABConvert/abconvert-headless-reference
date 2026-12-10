@@ -13,7 +13,8 @@
     "cdn:marker": "CDN_KEY_COOKIES=abconvert-marker node scripts/cdn.mjs",
     "check": "node scripts/check.mjs",
     "typecheck": "tsc --noEmit",
-    "check:redirect": "node scripts/check-redirect.mjs"
+    "check:redirect": "node scripts/check-redirect.mjs",
+    "version-store": "node scripts/version-store.mjs"
   },
   "dependencies": {
     "@abconvert/headless": "^0.2.0",

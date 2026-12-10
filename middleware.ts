@@ -9,6 +9,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { planMiddleware } from '@abconvert/headless/next';
 import { abconvertOptions, COUNTRY_COOKIE, countryOf } from './lib/abconvert';
+import { readConfigVersion } from './lib/config-version';
 
 const LOCALE = 'en';
 
@@ -21,7 +22,9 @@ export async function middleware(request: NextRequest) {
   // The visitor's country, for the pages that render per request.
   const country = countryOf(request.cookies.get(COUNTRY_COOKIE)?.value);
   // Null for a request that is not a page, such as an image.
-  const plan = await planMiddleware(request, { ...abconvertOptions, country });
+  // The shared version: a test change reaches this request as soon as the webhook lands.
+  const configVersion = await readConfigVersion();
+  const plan = await planMiddleware(request, { ...abconvertOptions, country, ...(configVersion ? { configVersion } : {}) });
 
   let response: NextResponse;
   if (plan?.redirect) {
