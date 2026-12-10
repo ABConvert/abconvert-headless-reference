@@ -17,6 +17,8 @@ const BASE = (process.env.BASE || 'http://localhost:3000').replace(/\/$/, '');
 const TESTED = process.env.TESTED || '';
 const UNTESTED = process.env.UNTESTED || '';
 const MARKER = process.env.MARKER === '1';
+/** With MARKER=1: the longest a CDN may keep a tested page (s-maxage plus stale-while-revalidate), in seconds. */
+const MAX_CDN_LIFETIME = Number(process.env.MAX_CDN_LIFETIME || 300);
 const viaCdn = await fetch(`${BASE}/__cdn/stats`).then((r) => r.ok).catch(() => false);
 
 let failed = 0;
@@ -77,6 +79,9 @@ if (TESTED) {
     const marker = first.setCookies.find((header) => header.startsWith('abconvert-marker='))?.split(';')[0].split('=')[1];
     result(/^m[a-z0-9]+$/.test(marker ?? ''), 'A new visitor gets the marker cookie', marker ?? 'none: is cdnMarker on, and does every running price test place every visitor?');
     result(!/private/.test(second.cacheControl) && /s-maxage/.test(second.cacheControl), 'With the marker, the tested page is cacheable', second.cacheControl || 'no cache-control');
+    // A copy stored before a test started, ended or changed is served until it expires: keep that short.
+    const lifetime = ['s-maxage', 'stale-while-revalidate'].reduce((sum, name) => sum + Number(new RegExp(`${name}=(\\d+)`).exec(second.cacheControl)?.[1] ?? 0), 0);
+    result(lifetime > 0 && lifetime <= MAX_CDN_LIFETIME, `The CDN keeps the tested page for at most ${MAX_CDN_LIFETIME} seconds`, `${lifetime} s: a test change reaches every visitor within about ${lifetime + 60} s`);
     const old = await load(TESTED, jar(['abconvert-marker=mold0'], jar(first.setCookies)));
     result(/private/.test(old.cacheControl) && old.setCookies.some((header) => header.startsWith(`abconvert-marker=${marker};`)), 'A visitor with an old marker stays private and gets the current one', `${old.cacheControl}; ${sdkCookies(old.setCookies).join(', ')}`);
     const preview = await load(TESTED, jar(['abconvert-marker=x'], jar(first.setCookies)));
