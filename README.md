@@ -193,7 +193,7 @@ The flag replaces the backend service's custom request headers, so list any you 
 
 Without a webhook, a cached page shows the old price until two copies refresh: the SDK's copy of your tests on each server (up to 60 seconds), then the page itself (`revalidate = 60` in this store, and the first request after that still gets the old copy while Next.js renders the new one). Allow about two minutes. Checkout always charges by the current test, and the cart and the drawer show Shopify's cart cost, so the shopper sees the right price before paying.
 
-With the webhook, the change reaches every visitor within seconds:
+With the webhook, the change reaches every visitor within seconds. It needs `@abconvert/headless` 0.2.0 or later, for `verifyWebhook` and `configVersion`:
 
 1. ABConvert posts to `app/api/abconvert/webhook/route.ts` when a test starts, is edited, is paused or ends.
 2. The route checks the signature with `verifyWebhook`, sets a new config version in a Redis every server reads (`lib/config-version.ts`), revalidates the pages that read it, and purges the CDN.

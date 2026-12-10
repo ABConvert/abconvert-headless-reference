@@ -84,8 +84,10 @@ if (TESTED) {
     result(lifetime > 0 && lifetime <= MAX_CDN_LIFETIME, `The CDN keeps the tested page for at most ${MAX_CDN_LIFETIME} seconds`, `${lifetime} s: a test change reaches every visitor within about ${lifetime + 60} s`);
     const old = await load(TESTED, jar(['abconvert-marker=mold0'], jar(first.setCookies)));
     result(/private/.test(old.cacheControl) && old.setCookies.some((header) => header.startsWith(`abconvert-marker=${marker};`)), 'A visitor with an old marker stays private and gets the current one', `${old.cacheControl}; ${sdkCookies(old.setCookies).join(', ')}`);
+    // `x` is the never-shared marker the SDK gives a visitor on a preview link or in a forced test group.
+    // This sends it directly; it does not open a preview or force URL (the SDK's tests cover that step).
     const preview = await load(TESTED, jar(['abconvert-marker=x'], jar(first.setCookies)));
-    result(/private/.test(preview.cacheControl) && preview.cdn !== 'HIT', 'The marker of a preview or a forced test group is never answered from a cache', `${preview.cacheControl} ${preview.cdn ?? ''}`);
+    result(/private/.test(preview.cacheControl) && preview.cdn !== 'HIT', 'A request with the never-shared marker (preview or forced test group) is never answered from a cache', `${preview.cacheControl} ${preview.cdn ?? ''}`);
     if (viaCdn) {
       const third = await load(TESTED, jar(first.setCookies));
       result(third.cdn === 'HIT', 'The CDN answers a visitor with the marker from its cache', String(third.cdn));
