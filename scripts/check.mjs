@@ -6,11 +6,17 @@
 // TESTED is a product page a running price test includes. UNTESTED is a
 // product page no price test includes.
 //
+// MARKER=1 checks a store that runs with the SDK's `cdnMarker` option
+// (ABCONVERT_CDN_MARKER=1 here) behind a CDN whose cache key includes the
+// abconvert-marker cookie: a tested page is then cacheable for a visitor who
+// holds the current marker, and for nobody else.
+//
 // TESTED and UNTESTED are optional; the checks that need them are skipped
 // without them. The checks follow https://docs.abconvert.io/headless-sdk/nextjs.
 const BASE = (process.env.BASE || 'http://localhost:3000').replace(/\/$/, '');
 const TESTED = process.env.TESTED || '';
 const UNTESTED = process.env.UNTESTED || '';
+const MARKER = process.env.MARKER === '1';
 const viaCdn = await fetch(`${BASE}/__cdn/stats`).then((r) => r.ok).catch(() => false);
 
 let failed = 0;
@@ -67,8 +73,25 @@ if (TESTED) {
   result(other.html === first.html, 'Two new visitors get byte-identical HTML', other.html === first.html ? `${first.html.length} bytes` : `${first.html.length} and ${other.html.length} bytes: something on the page renders per visitor, or the page revalidated between the two requests`);
   const second = await load(TESTED, jar(first.setCookies));
   result(!sdkCookies(second.setCookies).length, 'A returning visitor gets no Set-Cookie', sdkCookies(second.setCookies).join(', '));
-  result(/private/.test(second.cacheControl), 'It stays private for a returning visitor', second.cacheControl || 'no cache-control');
-  if (viaCdn) result(first.cdn !== 'HIT' && other.cdn !== 'HIT' && second.cdn !== 'HIT', 'The CDN never answers a tested page from its cache', `${first.cdn}, ${other.cdn}, ${second.cdn}`);
+  if (MARKER) {
+    const marker = first.setCookies.find((header) => header.startsWith('abconvert-marker='))?.split(';')[0].split('=')[1];
+    result(/^m[a-z0-9]+$/.test(marker ?? ''), 'A new visitor gets the marker cookie', marker ?? 'none: is cdnMarker on, and does every running price test place every visitor?');
+    result(!/private/.test(second.cacheControl) && /s-maxage/.test(second.cacheControl), 'With the marker, the tested page is cacheable', second.cacheControl || 'no cache-control');
+    const old = await load(TESTED, jar(['abconvert-marker=mold0'], jar(first.setCookies)));
+    result(/private/.test(old.cacheControl) && old.setCookies.some((header) => header.startsWith(`abconvert-marker=${marker};`)), 'A visitor with an old marker stays private and gets the current one', `${old.cacheControl}; ${sdkCookies(old.setCookies).join(', ')}`);
+    const preview = await load(TESTED, jar(['abconvert-marker=x'], jar(first.setCookies)));
+    result(/private/.test(preview.cacheControl) && preview.cdn !== 'HIT', 'The marker of a preview or a forced test group is never answered from a cache', `${preview.cacheControl} ${preview.cdn ?? ''}`);
+    if (viaCdn) {
+      const third = await load(TESTED, jar(first.setCookies));
+      result(third.cdn === 'HIT', 'The CDN answers a visitor with the marker from its cache', String(third.cdn));
+      // The rule this option depends on: the cache key includes the marker cookie.
+      const stranger = await load(TESTED);
+      result(stranger.cdn !== 'HIT' && sdkCookies(stranger.setCookies).includes('abconvert-visitor'), 'The CDN sends a visitor without the marker to the server', stranger.cdn === 'HIT' ? 'HIT: the cache key leaves out the abconvert-marker cookie. Add it, or turn cdnMarker off: new visitors are getting a cached page before they have a test group' : String(stranger.cdn));
+    }
+  } else {
+    result(/private/.test(second.cacheControl), 'It stays private for a returning visitor', second.cacheControl || 'no cache-control');
+    if (viaCdn) result(first.cdn !== 'HIT' && other.cdn !== 'HIT' && second.cdn !== 'HIT', 'The CDN never answers a tested page from its cache', `${first.cdn}, ${other.cdn}, ${second.cdn}`);
+  }
   // A known crawler is in no test: it gets the page with no cookies.
   const crawler = await load(TESTED, '', GOOGLEBOT);
   result(crawler.status === 200 && !crawler.setCookies.length, 'A known crawler gets the tested page with no cookies', `${crawler.status} ${crawler.setCookies.map((header) => header.split('=')[0]).join(', ')}`);
@@ -83,8 +106,9 @@ if (UNTESTED) {
   result(!PRICE_BLOCK.test(second.html), 'A product page in no price test holds no price blocks', PRICE_BLOCK.test(second.html) ? 'found data-abt: a price test includes a product on this page' : '');
   result(!second.setCookies.length, 'It carries no Set-Cookie for a returning visitor', second.setCookies.map((header) => header.split('=')[0]).join(', '));
   if (TESTED) {
-    // While a price test runs, every product page is private, this one included.
-    result(/private/.test(second.cacheControl), 'It is private while a price test runs', second.cacheControl || 'no cache-control');
+    // While a price test runs, every product page is private, this one included; with the marker, cacheable for its holders.
+    if (MARKER) result(!/private/.test(second.cacheControl), 'With the marker, it is cacheable while a price test runs', second.cacheControl || 'no cache-control');
+    else result(/private/.test(second.cacheControl), 'It is private while a price test runs', second.cacheControl || 'no cache-control');
   } else {
     result(!/private/.test(second.cacheControl) && /s-maxage/.test(second.cacheControl), 'With no price test running, it is cacheable', second.cacheControl || 'no cache-control: without TESTED, this check expects a store with no price test');
     if (viaCdn) {

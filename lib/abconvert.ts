@@ -8,6 +8,8 @@ export const abconvertOptions: NextOptions = {
   storefrontKey: process.env.ABCONVERT_STOREFRONT_KEY || '',
   // Only for a staging or development ABConvert backend; unset in production.
   ...(process.env.ABCONVERT_BASE_URL ? { baseUrl: process.env.ABCONVERT_BASE_URL } : {}),
+  // Only behind a CDN whose cache key includes the abconvert-marker cookie (README, "Keep tested pages in the CDN").
+  ...(process.env.ABCONVERT_CDN_MARKER === '1' ? { cdnMarker: true } : {}),
   // A failed or slow load shows the original store for that request. Log it.
   onError: (error) => console.error('[abconvert]', error.message),
 };

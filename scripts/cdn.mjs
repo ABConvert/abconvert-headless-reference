@@ -19,8 +19,10 @@
 // HIT` or `MISS`. GET /__cdn/stats lists the stored paths, GET /__cdn/purge
 // empties the cache.
 //
-// CDN_KEY_COOKIES=name adds that cookie's value to the cache key, as
-// `--cache-key-include-named-cookie` does on Cloud CDN, and
+// CDN_KEY_COOKIES=abconvert-marker (`npm run cdn:marker`) adds that cookie's
+// value to the cache key, as `--cache-key-include-named-cookie` does on Cloud
+// CDN. With the SDK's `cdnMarker` option it lets the CDN keep a tested page
+// for the visitors the server has already placed in their test groups.
 // CDN_KEY_QUERY=abconvert_force,abconvert_preview_key,abconvert_experiment_id
 // adds those query parameters to a key that otherwise leaves the query
 // string out, as a setup that keys on a list of parameters must.
@@ -93,7 +95,11 @@ http
     if (entry) cache.delete(key);
 
     stats.misses++;
-    const upstream = http.request({ ...ORIGIN, method: req.method, path: req.url, headers: { ...req.headers, host: req.headers.host ?? `localhost:${PORT}`, 'x-forwarded-for': req.socket.remoteAddress ?? '', ...(COUNTRY ? { 'x-country': COUNTRY } : {}) } }, (origin) => {
+    // A CDN asks the origin for the whole page, so it has something to store: a browser's reload sends
+    // If-None-Match, and the origin's 304 would leave the cache empty.
+    const asked = { ...req.headers };
+    if (cacheable) { delete asked['if-none-match']; delete asked['if-modified-since']; }
+    const upstream = http.request({ ...ORIGIN, method: req.method, path: req.url, headers: { ...asked, host: req.headers.host ?? `localhost:${PORT}`, 'x-forwarded-for': req.socket.remoteAddress ?? '', ...(COUNTRY ? { 'x-country': COUNTRY } : {}) } }, (origin) => {
       const chunks = [];
       origin.on('data', (chunk) => chunks.push(chunk));
       origin.on('end', () => {

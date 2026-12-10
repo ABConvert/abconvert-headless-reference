@@ -135,6 +135,44 @@ Every test group's price is in the page's HTML, so anyone who reads the page sou
 - **Client-side navigations bypass the CDN.** Next.js fetches them with an `RSC` header, and Next.js answers them from its own cache.
 - **A preview renders per request.** A preview link passes once through `app/api/abconvert/preview/route.ts`, which turns on Next.js Draft Mode for that browser. Cached pages then render per request with the test in Preview, until the visitor's session ends. Everyone else keeps the cached copy.
 
+## Keep tested pages in the CDN
+
+By default, while a price test runs every product page is `private`, so each visit reaches Next.js. With the SDK's `cdnMarker` option, the CDN can answer visitors the server has already placed in their test groups. Everyone else still reaches Next.js first.
+
+How it works:
+
+- When the middleware has placed a visitor in every running price test, it sets an `abconvert-marker` cookie. Its value is the same for every such visitor and changes when a test starts, ends or is edited.
+- A request that carries the current marker gets the page without `private`, so your own `s-maxage` applies. A request with no marker or an old one stays `private`, and the response sets the current marker.
+- The page is the same for both test groups. The script in the `<head>` shows each visitor their own price from their cookie.
+
+Turn it on only after the CDN rule is in place. Without the rule, a new visitor gets a cached page before the server has met them and sees the original price.
+
+1. Add the cookie to the CDN cache key. On Google Cloud CDN:
+
+   ```bash
+   gcloud compute backend-services update YOUR_BACKEND_SERVICE --global \
+     --cache-key-include-named-cookie=abconvert-marker
+   ```
+
+   The flag replaces the backend service's list of named cookies, so list any you already key on alongside it. The CDN must also not store a response that sets a cookie. Cloud CDN does not.
+
+2. Set `ABCONVERT_CDN_MARKER=1` (it turns on `cdnMarker` in `lib/abconvert.ts`) and deploy.
+
+3. Check it. Locally, `npm run cdn:marker` runs the stand-in with the marker in its cache key:
+
+   ```bash
+   BASE=http://localhost:8080 MARKER=1 TESTED=/products/your-tested-product UNTESTED=/products/another-product npm run check
+   ```
+
+   Run plain `npm run cdn` instead to see the check fail the way a CDN without the rule does.
+
+What to expect:
+
+- **A preview link or a forced test group is never answered from the cache.** The visitor's marker moves to a value the server always answers `private`, until their session ends.
+- **After a test starts, ends or is edited**, visitors move to a new marker within about a minute, and their first page after that reaches Next.js.
+- **If the rule is missing**, the SDK reports it in the browser: pass `onError` to `<ABConvertProvider>` to receive it, or look for `[ABConvert] cdnMarker is on` in the console.
+- A visitor a running price test cannot place yet, such as one whose audience needs a country you do not send, gets no marker and keeps reaching Next.js.
+
 ## Country targeting
 
 A test whose audience targets a country needs the visitor's country on every request. Shopify Oxygen, Cloudflare and Vercel add it. On Google Cloud, have the load balancer add it as a custom request header:

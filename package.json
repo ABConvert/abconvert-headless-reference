@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "cdn": "node scripts/cdn.mjs",
+    "cdn:marker": "CDN_KEY_COOKIES=abconvert-marker node scripts/cdn.mjs",
     "check": "node scripts/check.mjs",
     "typecheck": "tsc --noEmit",
     "check:redirect": "node scripts/check-redirect.mjs"
