@@ -160,7 +160,7 @@ Turn it on only after the CDN rule is in place. Without the rule, a new visitor 
 
 2. Set `ABCONVERT_CDN_MARKER=1` (it turns on `cdnMarker` in `lib/abconvert.ts`) and deploy.
 
-3. Check it. Locally, `npm run cdn:marker` runs the stand-in with the marker in its cache key:
+3. Check it. Locally, `npm run cdn:marker` runs the stand-in with the country and the marker in its cache key:
 
    ```bash
    BASE=http://localhost:8080 MARKER=1 TESTED=/products/your-tested-product UNTESTED=/products/another-product npm run check

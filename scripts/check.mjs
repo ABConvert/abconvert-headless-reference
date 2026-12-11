@@ -102,6 +102,13 @@ if (TESTED) {
     if (viaCdn) {
       const third = await load(TESTED, jar(first.setCookies));
       result(third.cdn === 'HIT', 'The CDN answers a visitor with the marker from its cache', String(third.cdn));
+      // The marker is the same in every country: the key needs the country cookie too.
+      const holder = jar(first.setCookies);
+      await load(TESTED, `${holder}; country=US`);
+      const usHit = await load(TESTED, `${holder}; country=US`);
+      const caFirst = await load(TESTED, `${holder}; country=CA`);
+      const shared = caFirst.html === usHit.html;
+      result(usHit.cdn === 'HIT' && !shared, 'With the marker, a visitor in Canada never gets the copy the CDN stored for the US', shared ? (caFirst.cdn === 'HIT' ? 'the US copy, from the cache: the key leaves out the country cookie. Key on country and abconvert-marker' : 'same HTML: do the two markets price this product the same?') : `US ${usHit.cdn}, Canada ${caFirst.cdn}`);
       // The rule this option depends on: the cache key includes the marker cookie.
       const stranger = await load(TESTED);
       result(stranger.cdn !== 'HIT' && sdkCookies(stranger.setCookies).includes('abconvert-visitor'), 'The CDN sends a visitor without the marker to the server', stranger.cdn === 'HIT' ? 'HIT: the cache key leaves out the abconvert-marker cookie. Add it, or turn cdnMarker off: new visitors are getting a cached page before they have a test group' : String(stranger.cdn));
