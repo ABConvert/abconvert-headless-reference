@@ -36,7 +36,8 @@ A headless store holds a copy of something in four places. Each has its own rule
 - Keep non-page routes out of the middleware matcher: route handlers, webhooks, anything under `/api`. A script's request has no browser headers, so the SDK would take it for a page load, assign it a test group and set cookies.
 - Never skip prefetches in the matcher. Next.js's middleware guide shows a `missing` rule for the `next-router-prefetch` header; with it, a prefetch bypasses the middleware, and the SDK does not decide the visitor's test groups for it.
 - Next.js runs a server action only when the request's `Origin` matches its `Host` or `X-Forwarded-Host`. A proxy or CDN in front of Next.js must pass the host through, or you list your domains in `serverActions.allowedOrigins`. Otherwise every Add to Cart fails, with or without ABConvert.
-- On-demand revalidation by path refreshes the only copy of a page: `revalidatePath('/en/products/<handle>')`, with the locale segment your middleware adds. See `app/api/revalidate/route.ts`.
+- Price a cached page for its market through the route, not a cookie: the middleware puts the country in the segment it rewrites to, and the page reads it from `params`. A page that reads the country cookie renders per request.
+- On-demand revalidation by path refreshes one country's copy of a page: call `revalidatePath('/en-us/products/<handle>')` for each country's segment. See `app/api/revalidate/route.ts`.
 
 ## Cart, drawer and checkout
 

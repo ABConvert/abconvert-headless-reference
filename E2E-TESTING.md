@@ -52,6 +52,7 @@ When changing the configured shop, use a fresh browser profile or clear the loca
 5. Check the line price through all four entry points: drawer Checkout, cart-page Checkout, Buy Now, and Buy with Shop Pay. Record whether Shop Pay actually opens or Shopify falls back to standard checkout. A correct cart-permalink price alone does not prove native Shop Pay.
 6. Open **Control**'s link and repeat. Open a cart created under Variant A and confirm it reconciles to Control. Also test quantity changes and drawer recommendations.
 7. Repeat steps 2 to 5 with a price test by product type, for example 10% off one product type. Check a product of that type and one of another type on the same collection page: only the first changes.
+8. Switch the country with the header's selector, not by editing the cookie: the selector also moves the cart to that market. Repeat step 4 and the drawer Checkout of step 5 for a market whose prices differ. Every page, the cart and checkout show that market's price, and switching back shows the first market's again.
 
 Preview and forced visits are QA: they are excluded from test results. They verify routing and prices, not attribution.
 

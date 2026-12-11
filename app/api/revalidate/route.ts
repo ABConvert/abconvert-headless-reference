@@ -6,6 +6,7 @@
 //     -H "content-type: application/json" -d '{"handle":"the-collection-snowboard-hydrogen"}'
 import { revalidatePath } from 'next/cache';
 import { NextResponse, type NextRequest } from 'next/server';
+import { COUNTRIES, segmentOf } from '@/lib/abconvert';
 
 export async function POST(request: NextRequest) {
   const secret = process.env.REVALIDATE_SECRET;
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
   const { handle } = (await request.json().catch(() => ({}))) as { handle?: string };
   if (!handle || !/^[a-z0-9-]+$/i.test(handle)) return NextResponse.json({ error: 'A product handle is required' }, { status: 400 });
 
-  // The route under the locale segment the middleware rewrites to.
-  revalidatePath(`/en/products/${handle}`);
+  // The route under each segment the middleware rewrites to: one copy per country.
+  for (const country of COUNTRIES) revalidatePath(`/${segmentOf(country)}/products/${handle}`);
   return NextResponse.json({ revalidated: true, handle, at: new Date().toISOString() });
 }

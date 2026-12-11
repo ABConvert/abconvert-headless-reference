@@ -22,3 +22,12 @@ export type Country = (typeof COUNTRIES)[number];
 export function countryOf(value: string | undefined | null): Country {
   return (COUNTRIES as readonly string[]).includes(value ?? '') ? (value as Country) : 'US';
 }
+
+/**
+ * The segment the middleware rewrites every page into: `en-us`, `en-ca`. A
+ * cached page reads its country from it, so Next.js keeps one copy of a page
+ * per country, priced for that market, and never one per test group.
+ */
+export const LOCALE = 'en';
+export const segmentOf = (country: Country): string => `${LOCALE}-${country.toLowerCase()}`;
+export const countryOfSegment = (segment: string): Country => countryOf(segment.slice(LOCALE.length + 1).toUpperCase());

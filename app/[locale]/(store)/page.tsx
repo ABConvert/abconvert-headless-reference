@@ -7,6 +7,7 @@ import { HomePage } from '@/components/pages';
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
-  const [country, abconvert] = await Promise.all([requestCountry(), pageABConvert()]);
+  const country = await requestCountry();
+  const abconvert = await pageABConvert(country);
   return <HomePage abconvert={abconvert} country={country} />;
 }

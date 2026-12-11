@@ -1,9 +1,10 @@
 // A local stand-in for Google Cloud CDN in front of the store, configured the
 // way a typical production setup behaves:
 //
-// - The cache key is the path only. The query string and cookies are not part
-//   of it, so every visitor of /products/x gets the same stored copy. (Cloud
-//   CDN's default key includes the query string; many setups exclude it.)
+// - The cache key is the path and the `country` cookie. The query string and
+//   other cookies are not part of it, so every visitor of /products/x in one
+//   country gets the same stored copy. (Cloud CDN's default key includes the
+//   query string; many setups exclude it.)
 // - It keeps a response for its `s-maxage` (else `max-age`), as Cloud CDN does,
 //   and never serves from cache one that sets a cookie or says `private`,
 //   `no-store` or `no-cache`.
@@ -19,9 +20,12 @@
 // HIT` or `MISS`. GET /__cdn/stats lists the stored paths, GET /__cdn/purge
 // empties the cache.
 //
-// CDN_KEY_COOKIES=abconvert-marker (`npm run cdn:marker`) adds that cookie's
-// value to the cache key, as `--cache-key-include-named-cookie` does on Cloud
-// CDN. With the SDK's `cdnMarker` option it lets the CDN keep a tested page
+// The `country` cookie is part of the key too, as `--cache-key-include-named-cookie`
+// does on Cloud CDN: the store renders one copy of a page per country, so a
+// key without it serves the US copy, and its prices, to a visitor in Canada.
+//
+// CDN_KEY_COOKIES=country,abconvert-marker (`npm run cdn:marker`) adds the
+// marker cookie's value to the key as well. With the SDK's `cdnMarker` option it lets the CDN keep a tested page
 // for the visitors the server has already placed in their test groups.
 // CDN_KEY_QUERY=abconvert_force,abconvert_preview_key,abconvert_experiment_id
 // adds those query parameters to a key that otherwise leaves the query
@@ -42,7 +46,7 @@ const PORT = Number(process.env.CDN_PORT || 8080);
 const ORIGIN = { host: '127.0.0.1', port: Number(process.env.ORIGIN_PORT || 3000) };
 const REWRITE = process.env.ORIGIN_REWRITE || '';
 const COUNTRY = (process.env.CDN_COUNTRY || '').toUpperCase();
-const KEY_COOKIES = (process.env.CDN_KEY_COOKIES || '').split(',').map((name) => name.trim()).filter(Boolean);
+const KEY_COOKIES = (process.env.CDN_KEY_COOKIES || 'country').split(',').map((name) => name.trim()).filter(Boolean);
 // Query parameters that are part of the key, like Cloud CDN's query string
 // whitelist. ABConvert's preview and force links live in the query string, so
 // a key without them answers such a link from the stored page, and the link
@@ -53,7 +57,7 @@ const stats = { hits: 0, misses: 0 };
 
 const pathOf = (url) => new URL(url, 'http://cdn').pathname;
 
-/** The path, plus the named cookies' values when CDN_KEY_COOKIES is set. */
+/** The path, plus the named cookies' values (CDN_KEY_COOKIES, `country` by default). */
 function keyOf(req) {
   const url = new URL(req.url, 'http://cdn');
   const parts = [url.pathname];

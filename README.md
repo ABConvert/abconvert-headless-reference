@@ -8,9 +8,9 @@ Use it to see a working integration, to copy from, and to check your own store a
 |---|---|
 | Next.js 14.2 App Router, React 18 | `next@14.2.35`, `react@18.3.1` |
 | Pages cached with ISR | Product and collection pages `revalidate = 60`; home, cart and search render per request |
-| A locale segment the visitor never sees | `middleware.ts` rewrites `/products/x` to `app/[locale]/products/x` and redirects `/en/...` to the clean URL |
+| A locale segment the visitor never sees | `middleware.ts` rewrites `/products/x` to `app/[locale]/products/x`, with the visitor's country in the segment (`en-us`, `en-ca`), and redirects a visit to the segment itself to the clean URL |
 | `Cache-Control: public, s-maxage=60` on product and collection pages | A `headers()` rule in `next.config.mjs` |
-| Google Cloud CDN, cache key on the path | `scripts/cdn.mjs`, a local stand-in that behaves the same way |
+| Google Cloud CDN, cache key on the path and the `country` cookie | `scripts/cdn.mjs`, a local stand-in that behaves the same way |
 | Storefront API through the Headless channel | `lib/shopify.ts`, with the private token on the server |
 | Add to Cart, Buy Now, Buy with Shop Pay | Server actions and a cart permalink |
 | A cart drawer with recommendations | `components/CartDrawer.tsx`, priced on the server |
@@ -93,17 +93,18 @@ The full walk-through is in [Preview and check your integration](https://docs.ab
 
 ```
 Browser ─▶ Google Cloud CDN ─▶ Next.js middleware ─▶ page route ─▶ Next.js cache
-           (key: the path)     planMiddleware()       /en/products/x   one copy per page,
-                               decides test groups                     with every test
-                               sets cookies once                       group's price
+           (key: path and      planMiddleware()       /en-us/products/x  one copy per page
+            country cookie)    decides test groups                       and country, with
+                               sets cookies once                         every test group's
+                                                                         price
                                marks priced pages
                                private
 ```
 
 1. **The middleware decides.** `planMiddleware` reads or creates the visitor, places them in each test, writes the SDK's cookies only when they change, and redirects for a URL redirect test. It does not rewrite the request: the only rewrite is the store's own locale segment.
-2. **Next.js caches one copy of each page, for everyone.** The pages get their client from `createPageABConvert` (`lib/page-client.ts`), which reads nothing about the visitor. For a product variant in a price test, `<TestPrice>` renders every test group's price, then the original price. A product variant in no test renders the plain price.
+2. **Next.js caches one copy of each page per country, for everyone in that country.** The middleware puts the country from the `country` cookie in the segment, and the page reads it from there, so the copy holds that market's prices without reading a cookie. The pages get their client from `createPageABConvert` (`lib/page-client.ts`), which reads nothing about the visitor. For a product variant in a price test, `<TestPrice>` renders every test group's price, then the original price. A product variant in no test renders the plain price.
 3. **A script shows the visitor their price.** `<TestPriceScript />` in the root layout's `<head>` reads the visitor's test groups from the `abconvert-state` cookie and shows their price before the page paints, and again after a client-side navigation. A visitor in no test, or with JavaScript off, sees the original price.
-4. **A path-keyed CDN never stores a priced page while a price test runs.** The middleware sets `cache-control: private` on every product, collection, search and home page, for every visitor. The CDN passes those pages to Next.js, which answers from its cache. With no price test, product and collection pages keep `public, s-maxage=60` and the CDN serves them, except a response that sets cookies, such as a first visit, and a page served before the SDK loaded your tests: both are `private`.
+4. **The CDN never stores a priced page while a price test runs.** The middleware sets `cache-control: private` on every product, collection, search and home page, for every visitor. The CDN passes those pages to Next.js, which answers from its cache. With no price test, product and collection pages keep `public, s-maxage=60` and the CDN serves them, except a response that sets cookies, such as a first visit, and a page served before the SDK loaded your tests: both are `private`.
 5. **The browser tracks.** The provider in the layout sends assignments and events, and the exposure for each test whose price is on the page. The store's `<Exposure>` component remains only on the cart page and in the cart drawer, where prices do not go through `<TestPrice>`.
 6. **The cart carries the test groups to checkout.** The cart actions write ABConvert's cart and line attributes. ABConvert's Shopify Functions read them in checkout and charge the test price; the web pixel and the order carry the same visitor.
 
@@ -130,6 +131,7 @@ Every test group's price is in the page's HTML, so anyone who reads the page sou
 
 ## Caching rules to keep
 
+- **Add the `country` cookie to the CDN cache key.** The store renders one copy of a page per country. A key on the path alone serves the first country's copy, and its prices, to every country. On Google Cloud CDN, `--cache-key-include-named-cookie=country`. `npm run cdn` keys on it the same way.
 - **Keep `private` on every response that has it.** The middleware's `Cache-Control` wins over a `headers()` rule in `next.config.mjs`, as in this store. A proxy or load balancer that rewrites `Cache-Control` in front of Next.js must leave `private` alone. If it sets `public` on every product page, the CDN can store a page rendered for a preview link and serve it to everyone. Try it: `ORIGIN_REWRITE=force npm run cdn`.
 - **Cloud CDN does not cache a response whose `Vary` names headers outside its allowed list**, such as the `RSC` that Next.js adds. A storefront whose product pages answer `Vary: Accept-Encoding` already rewrites it. Keep doing so for pages without `private`.
 - **Client-side navigations bypass the CDN.** Next.js fetches them with an `RSC` header, and Next.js answers them from its own cache.
@@ -151,7 +153,7 @@ Turn it on only after the CDN rule is in place. Without the rule, a new visitor 
 
    ```bash
    gcloud compute backend-services update YOUR_BACKEND_SERVICE --global \
-     --cache-key-include-named-cookie=abconvert-marker
+     --cache-key-include-named-cookie=country,abconvert-marker
    ```
 
    The flag replaces the backend service's list of named cookies, so list any you already key on alongside it. The CDN must also not store a response that sets a cookie. Cloud CDN does not.
@@ -247,7 +249,7 @@ The store installs [`@abconvert/headless`](https://www.npmjs.com/package/@abconv
 
 1. Delete the `app/[locale]/abconvert/[pageKey]/` routes, and the SDK's rewrite from your middleware. Keep your own locale rewrite.
 2. Remove the `onlyOwnProductPrices` and `cdnKeyedByCookie` options and the `ABCONVERT_CDN_KEYED_BY_COOKIE` variable.
-3. Remove the `abconvert-key` cookie from your CDN's cache key.
+3. Remove the `abconvert-key` cookie from your CDN's cache key. If your pages are priced by country, key on your country cookie instead, and put the country in the route your middleware rewrites to (see `middleware.ts`).
 4. Build the pages' client with `createPageABConvert`, and render prices with `<TestPrice>`.
 5. Add `<TestPriceScript />` to the root layout's `<head>`.
 6. Add `app/api/abconvert/preview/route.ts` with `export const GET = previewRoute()`.

@@ -60,8 +60,19 @@ console.log(`Checking ${BASE}${viaCdn ? ' through the CDN stand-in' : ''}\n`);
 
 // Routing that holds whatever the tests.
 {
-  const locale = await load('/en/products/anything');
-  result(locale.status === 302 && locale.location?.endsWith('/products/anything'), 'A visit to /en/... redirects to the clean URL (the locale is internal)', `${locale.status} ${locale.location ?? ''}`);
+  for (const segment of ['en', 'en-ca']) {
+    const locale = await load(`/${segment}/products/anything`);
+    result(locale.status === 302 && locale.location?.endsWith('/products/anything'), `A visit to /${segment}/... redirects to the clean URL (the segment is internal)`, `${locale.status} ${locale.location ?? ''}`);
+  }
+}
+
+// One copy per country: a Canada visitor never gets the copy priced for the US.
+if (UNTESTED || TESTED) {
+  const path = UNTESTED || TESTED;
+  await load(path, 'country=US');
+  const us = await load(path, 'country=US');
+  const ca = await load(path, 'country=CA');
+  result(us.html !== ca.html, 'The US and Canada get their own copy of a page', us.html === ca.html ? (us.cdn === 'HIT' && ca.cdn === 'HIT' ? 'one stored copy for both: add the country cookie to the CDN cache key' : 'same HTML: do the two markets price this product the same?') : `${us.cdn ?? 'origin'}, ${ca.cdn ?? 'origin'}`);
 }
 
 if (TESTED) {
