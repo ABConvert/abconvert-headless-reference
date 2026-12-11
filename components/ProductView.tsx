@@ -1,8 +1,6 @@
-// The product page body, shared by the usual route and the page key route:
-// one component, two callers. With a client it shows the test price; without
-// one, the Storefront API price.
+// The product page body.
 import type { Metadata } from 'next';
-import type { ABConvert } from '@abconvert/headless';
+import type { PageABConvert } from '@abconvert/headless';
 import type { Country } from '@/lib/abconvert';
 import type { Product } from '@/lib/shopify';
 import { Price } from './Price';
@@ -15,14 +13,14 @@ export function productMetadata(handle: string): Metadata {
   return { alternates: { canonical: `/products/${handle}` } };
 }
 
-export function ProductView({ product, abconvert }: { product: Product; country: Country; abconvert: ABConvert | null }) {
+export function ProductView({ product, country, abconvert }: { product: Product; country: Country; abconvert: PageABConvert }) {
   return (
     <div className="pdp">
       {product.image ? <img src={product.image.url} alt={product.image.altText ?? product.title} /> : <div className="placeholder" />}
       <div>
         <h1>{product.title}</h1>
         <ProductViewed productId={product.id} variantId={product.variantId} />
-        <p className="pdp-price"><Price product={product} abconvert={abconvert} /></p>
+        <p className="pdp-price"><Price product={product} abconvert={abconvert} country={country} /></p>
         <p>{product.description}</p>
         <div className="buttons">
           <AddToCart productId={product.id} variantId={product.variantId} />

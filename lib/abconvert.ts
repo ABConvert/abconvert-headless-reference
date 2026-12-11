@@ -8,19 +8,8 @@ export const abconvertOptions: NextOptions = {
   storefrontKey: process.env.ABCONVERT_STOREFRONT_KEY || '',
   // Only for a staging or development ABConvert backend; unset in production.
   ...(process.env.ABCONVERT_BASE_URL ? { baseUrl: process.env.ABCONVERT_BASE_URL } : {}),
-  // Product pages here show no price but their own product's, so a product page
-  // is keyed only by the price tests that include its product. A test by
-  // product type still keys every product page: the URL does not say the type.
-  // Remove this if your product pages show related products with prices.
-  onlyOwnProductPrices: true,
-  // Lets your CDN cache tested pages, one copy per combination of test groups.
-  // Turn it on only after your CDN adds the `abconvert-key` cookie and the query
-  // parameters `abconvert_force`, `abconvert_preview_key` and
-  // `abconvert_experiment_id` to its cache key, and turn it off before you
-  // remove them. In the other
-  // order, a CDN that caches by path alone serves one test group's page to everyone.
-  // https://docs.abconvert.io/headless-sdk/nextjs-caching#cache-tested-pages-at-your-cdn
-  cdnKeyedByCookie: process.env.ABCONVERT_CDN_KEYED_BY_COOKIE === '1',
+  // Only behind a CDN whose cache key includes the abconvert-marker cookie (README, "Keep tested pages in the CDN").
+  ...(process.env.ABCONVERT_CDN_MARKER === '1' ? { cdnMarker: true } : {}),
   // A failed or slow load shows the original store for that request. Log it.
   onError: (error) => console.error('[abconvert]', error.message),
 };
@@ -33,3 +22,12 @@ export type Country = (typeof COUNTRIES)[number];
 export function countryOf(value: string | undefined | null): Country {
   return (COUNTRIES as readonly string[]).includes(value ?? '') ? (value as Country) : 'US';
 }
+
+/**
+ * The segment the middleware rewrites every page into: `en-us`, `en-ca`. A
+ * cached page reads its country from it, so Next.js keeps one copy of a page
+ * per country, priced for that market, and never one per test group.
+ */
+export const LOCALE = 'en';
+export const segmentOf = (country: Country): string => `${LOCALE}-${country.toLowerCase()}`;
+export const countryOfSegment = (segment: string): Country => countryOf(segment.slice(LOCALE.length + 1).toUpperCase());

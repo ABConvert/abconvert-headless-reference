@@ -1,5 +1,5 @@
 'use client';
-// The ABConvert panel: the visitor, the page key this page rendered under, the
+// The ABConvert panel: the visitor, the
 // visitor's test groups, and a way to force a test group. Forcing opens the
 // same link a preview link uses (`abconvert_force=<test ID>:<index>`), so it
 // works on a cached page too. A forced visit is never counted in results.
@@ -45,7 +45,6 @@ export function DebugPanel() {
           <dl>
             <dt>Ready</dt><dd>{abconvert.isReady ? 'yes' : 'not yet'}</dd>
             <dt>Visitor</dt><dd className="mono">{read(() => abconvert.getVisitorId(), '') || 'none yet'}</dd>
-            <dt>Page key</dt><dd className="mono">{read(() => abconvert.getPageKey(), '') || 'none (no test changes this page)'}</dd>
             <dt>Country</dt><dd>{read(() => abconvert.getCountry(), '')}</dd>
           </dl>
           <h4>Test groups</h4>

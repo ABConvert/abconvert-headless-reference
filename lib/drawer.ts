@@ -1,7 +1,7 @@
 // The cart drawer's contents, built on the server.
 //
 // A drawer can open on any page, and most pages are cached: the browser only
-// holds the prices for its own page key, or none on a page no test changes.
+// has the prices rendered into that page, for the products on it.
 // So the drawer never prices in the browser. It asks the server: cart lines
 // and the subtotal come from Shopify's cart cost, which already includes the
 // test price, and recommendations from the client built from the request,

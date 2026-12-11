@@ -1,11 +1,11 @@
-// Page bodies shared by the usual routes and the page key routes.
+// Page bodies.
 import Link from 'next/link';
-import type { ABConvert } from '@abconvert/headless';
+import type { PageABConvert } from '@abconvert/headless';
 import type { Country } from '@/lib/abconvert';
 import { getCollection, getCollections, getFeatured, searchProducts } from '@/lib/shopify';
 import { ProductGrid } from './ProductCard';
 
-interface PageProps { abconvert: ABConvert | null; country: Country }
+interface PageProps { abconvert: PageABConvert; country: Country }
 
 export async function HomePage({ abconvert, country }: PageProps) {
   const [products, collections] = await Promise.all([getFeatured(country), getCollections()]);
@@ -16,7 +16,7 @@ export async function HomePage({ abconvert, country }: PageProps) {
         <p>A reference storefront for ABConvert tests on Next.js.</p>
       </section>
       <h2>Best sellers</h2>
-      <ProductGrid products={products} abconvert={abconvert} />
+      <ProductGrid products={products} abconvert={abconvert} country={country} />
       <h2>Shop by category</h2>
       <ul>
         {collections.map((collection) => <li key={collection.handle}><Link href={`/collections/${collection.handle}`}>{collection.title}</Link></li>)}
@@ -31,7 +31,7 @@ export async function CollectionPage({ handle, abconvert, country }: PageProps &
   return (
     <>
       <h1>{found.collection.title}</h1>
-      <ProductGrid products={found.products} abconvert={abconvert} />
+      <ProductGrid products={found.products} abconvert={abconvert} country={country} />
     </>
   );
 }
@@ -41,7 +41,7 @@ export async function SearchPage({ query, abconvert, country }: PageProps & { qu
   return (
     <>
       <h1>Search results for &ldquo;{query}&rdquo;</h1>
-      {products.length ? <ProductGrid products={products} abconvert={abconvert} /> : <p>No products found.</p>}
+      {products.length ? <ProductGrid products={products} abconvert={abconvert} country={country} /> : <p>No products found.</p>}
     </>
   );
 }

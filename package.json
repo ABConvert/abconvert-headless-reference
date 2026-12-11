@@ -10,12 +10,14 @@
     "build": "next build",
     "start": "next start -p 3000",
     "cdn": "node scripts/cdn.mjs",
+    "cdn:marker": "CDN_KEY_COOKIES=country,abconvert-marker node scripts/cdn.mjs",
     "check": "node scripts/check.mjs",
     "typecheck": "tsc --noEmit",
-    "check:redirect": "node scripts/check-redirect.mjs"
+    "check:redirect": "node scripts/check-redirect.mjs",
+    "version-store": "node scripts/version-store.mjs"
   },
   "dependencies": {
-    "@abconvert/headless": "^0.1.9",
+    "@abconvert/headless": "^0.2.0",
     "next": "14.2.35",
     "react": "18.3.1",
     "react-dom": "18.3.1",
