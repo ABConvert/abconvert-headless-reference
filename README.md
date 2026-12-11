@@ -247,6 +247,8 @@ The store installs [`@abconvert/headless`](https://www.npmjs.com/package/@abconv
 
 ## Upgrading from 0.1.x
 
+To hand the upgrade to a coding agent, use [UPGRADE-PROMPT.md](UPGRADE-PROMPT.md).
+
 1. Delete the `app/[locale]/abconvert/[pageKey]/` routes, and the SDK's rewrite from your middleware. Keep your own locale rewrite.
 2. Remove the `onlyOwnProductPrices` and `cdnKeyedByCookie` options and the `ABCONVERT_CDN_KEYED_BY_COOKIE` variable.
 3. Remove the `abconvert-key` cookie from your CDN's cache key. If your pages are priced by country, key on your country cookie instead, and put the country in the route your middleware rewrites to (see `middleware.ts`).
